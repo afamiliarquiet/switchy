@@ -28,9 +28,12 @@ import dev.sisby.switchy.util.FormatUtils;
 import dev.sisby.switchy.util.TypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.minecraft.commands.CommandBuildContext;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.ServerPlayerSuggestionContext;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.MessageArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.ChatType;
@@ -652,7 +655,7 @@ public class SwitchyCommands {
 		dispatcher.register(
 			Commands.literal("switchy")
 				.then(Commands.literal("new")
-					.then(Commands.argument("name", StringArgumentType.string())
+					.then(Commands.argument("name", StringArgument)
 						.executes(c -> execute(c, (i, p, d, f) -> switchProfile(p, d, f, c.getArgument("name", String.class), false)))
 					)
 				)
@@ -679,21 +682,21 @@ public class SwitchyCommands {
 					.then(editBuilder
 						.then(Commands.literal("id")
 							.then(
-								Commands.argument("id", StringArgumentType.word()).executes(c -> execute(c, (i, p, d, f) -> renameProfile(p, d, f, c.getArgument("profile", String.class).toLowerCase(), c.getArgument("id", String.class).toLowerCase()))))
+								Commands.argument("id", StringArgument.word()).executes(c -> execute(c, (i, p, d, f) -> renameProfile(p, d, f, c.getArgument("profile", String.class).toLowerCase(), c.getArgument("id", String.class).toLowerCase()))))
 						)
 					)
 				)
 				.then(Commands.literal("import")
 					.then(Commands.literal("format")
-						.then(Commands.argument("name_format", StringArgumentType.greedyString())
-							.suggests((c, b) -> SharedSuggestionProvider.suggest(NAME_FORMATS, b))
+						.then(Commands.argument("name_format", StringArgument.greedyString())
+							.suggests((c, b) -> SuggestionContext.suggest(NAME_FORMATS, b))
 							.executes(c -> execute(c, (i, p, d, f) -> changeNameFormat(p, d, f, c.getArgument("name_format", String.class))))
 						)
 						.executes(c -> execute(c, (i, p, d, f) -> showNameFormat(p, d, f)))
 					)
-					.then(Commands.argument("scope", StringArgumentType.word())
-						.suggests((c, b) -> SharedSuggestionProvider.suggest(List.of(ALL, EXISTING), b))
-						.then(Commands.argument("url", StringArgumentType.greedyString())
+					.then(Commands.argument("scope", StringArgument.word())
+						.suggests((c, b) -> SuggestionContext.suggest(List.of(ALL, EXISTING), b))
+						.then(Commands.argument("url", StringArgument.greedyString())
 							.executes(c -> execute(c, (i, p, d, f) -> importProfiles(p, d, f, c.getArgument("url", String.class), c.getArgument("scope", String.class))))
 						)
 					)
@@ -720,17 +723,17 @@ public class SwitchyCommands {
 	}
 
 	private static RequiredArgumentBuilder<CommandSourceStack, String> profile(boolean includeCurrent) {
-		return Commands.argument("profile", StringArgumentType.string()).suggests((c, b) -> SharedSuggestionProvider.suggest(
+		return Commands.argument("profile", StringArgument.string()).suggests((c, b) -> SuggestionContext.suggest(
 			(Iterable<String>) map(c, (i, p, d, f) -> (includeCurrent ? d.keySet() : Sets.difference(d.keySet(), Set.of(d.current()))).stream().map(StringArgumentType::escapeIfRequired).toList(), false), b));
 	}
 
 	private static RequiredArgumentBuilder<CommandSourceStack, Identifier> groupedComponent(Boolean enabled) {
-		return Commands.argument("component", IdentifierArgument.id()).suggests((c, b) -> SharedSuggestionProvider.suggestResource(
+		return Commands.argument("component", IdentifierArgument.id()).suggests((c, b) -> SuggestionContext.suggestResource(
 			(Iterable<Identifier>) map(c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null || (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList(), false), b));
 	}
 
 	private static RequiredArgumentBuilder<CommandSourceStack, Identifier> component(Boolean enabled) {
-		return Commands.argument("component", IdentifierArgument.id()).suggests((c, b) -> SharedSuggestionProvider.suggestResource(
+		return Commands.argument("component", IdentifierArgument.id()).suggests((c, b) -> SuggestionContext.suggestResource(
 			(Iterable<Identifier>) map(c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null || (!enabled ^ d.componentSet().contains(t))).map(TypeRegistry.Type::id).toList(), false), b));
 	}
 
