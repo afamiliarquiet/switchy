@@ -52,6 +52,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import java.io.InputStreamReader;
 import java.net.URL;
 import java.util.ArrayList;
@@ -645,6 +646,7 @@ public class SwitchyCommands {
 			Commands.literal("switch")
 				.then(Commands.literal("?")
 					.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 2)
+					//need to give a PermissionProviderCheck instead, like Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)
 					.executes(c -> execute(c, (i, p, d, f) -> switchRandomProfile(p, d, f)))
 				)
 				.then(profile(false)
@@ -655,7 +657,7 @@ public class SwitchyCommands {
 		dispatcher.register(
 			Commands.literal("switchy")
 				.then(Commands.literal("new")
-					.then(Commands.argument("name", StringArgument)
+					.then(Commands.argument("name", StringArgument.string())
 						.executes(c -> execute(c, (i, p, d, f) -> switchProfile(p, d, f, c.getArgument("name", String.class), false)))
 					)
 				)
