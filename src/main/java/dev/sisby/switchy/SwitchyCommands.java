@@ -728,22 +728,12 @@ public class SwitchyCommands {
 	private static final SuggestionProvider<CommandSourceStack> IMPORT_NAME_FORMATS_PROVIDER = SuggestionProviders.serverOnly((server, ctx, builder) -> SuggestionContext.suggest(NAME_FORMATS, builder));
 	private static final SuggestionProvider<CommandSourceStack> IMPORT_SCOPE_PROVIDER = SuggestionProviders.serverOnly((server, ctx, builder) -> SuggestionContext.suggest(List.of(ALL, EXISTING), builder));
 
-
-	private static final SuggestionProvider<CommandSourceStack> PROFILE_PROVIDER_WITH_CURRENT = SuggestionProviders.serverOnly(
-		(server, c, b) -> {
-			return SuggestionContext.suggest((Iterable<String>) map(server, c, (i, p, d, f) -> d.keySet(),false), b);
-		}
-	);
-
-	private static final SuggestionProvider<CommandSourceStack> PROFILE_PROVIDER_WITHOUT_CURRENT = SuggestionProviders.serverOnly(
-		(server, c, b) -> {
-			return SuggestionContext.suggest((Iterable<String>) map(server, c, (i, p, d, f) -> (Sets.difference(d.keySet(), Set.of(d.current()))).stream().map(StringArgumentType::escapeIfRequired).toList(),false), b);
-		}
-	);
-
 	private static RequiredArgumentBuilder<CommandSourceStack, String> profile(boolean includeCurrent) {
-		return includeCurrent ? Commands.argument("profile", StringArgument.string()).suggests(PROFILE_PROVIDER_WITH_CURRENT) :
-			Commands.argument("profile", StringArgument.string()).suggests(PROFILE_PROVIDER_WITHOUT_CURRENT);
+		return Commands.argument("profile", StringArgument.string()).suggests(
+			SuggestionProviders.serverOnly(
+				(server, c, b) -> SuggestionContext.suggest((Iterable<String>) mapProfile(server, c, includeCurrent, false), b)
+			)
+		);
 	}
 
 	private static final SuggestionProvider<CommandSourceStack> GROUPED_COMPONENT_PROVIDER_NULL = SuggestionProviders.serverOnly(
@@ -882,6 +872,32 @@ public class SwitchyCommands {
 			return null;
 		} catch (Exception e) {
 				//code requires CommandContext<CommandSourceStack>
+				//if (feedback) context.getSource().sendSuccess(() -> prefix().append(Component.literal("command \"/%s...\" failed! Check log for details.".formatted(context.getInput().substring(0, Math.min(context.getInput().length(), 20)))).withStyle(ChatFormatting.RED)), false);
+			if (feedback) Switchy.LOGGER.error("[Switchy] Error while executing command: {}", context.getInput(), e);
+			return null;
+		}
+	}
+
+	public static Iterable<String> mapProfile(MinecraftServer server, CommandContext<? extends SuggestionContext> context, boolean includeCurrent, boolean feedback) {
+		ServerPlayer player;
+		if(context.getSource().entity() instanceof ServerPlayer serverPlayer) {
+			player = serverPlayer;
+		}
+		else
+		{
+			if (feedback) Switchy.LOGGER.error("[Switchy] Commands cannot be invoked by a non-player");
+			return null;
+		}
+
+		SwitchyPlayerData data = SwitchyPlayerData.of(player);
+		try {
+			return includeCurrent ? data.keySet() : (Sets.difference(data.keySet(), Set.of(data.current())));
+		} catch (ProfileMissingException e) {
+				// TODO: make this exist
+				// context.getSource().sendSuccess(() -> prefix().append(Component.literal("profile doesn't exist!").withStyle(ChatFormatting.YELLOW)), false);
+			return null;
+		} catch (Exception e) {
+				// TODO: make this exist
 				//if (feedback) context.getSource().sendSuccess(() -> prefix().append(Component.literal("command \"/%s...\" failed! Check log for details.".formatted(context.getInput().substring(0, Math.min(context.getInput().length(), 20)))).withStyle(ChatFormatting.RED)), false);
 			if (feedback) Switchy.LOGGER.error("[Switchy] Error while executing command: {}", context.getInput(), e);
 			return null;
