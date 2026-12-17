@@ -28,8 +28,9 @@ import dev.sisby.switchy.mixin.AccessServerPlayer;
 import dev.sisby.switchy.util.FormatUtils;
 import dev.sisby.switchy.util.TypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PacketSender;
+import net.fabricmc.fabric.api.permission.v1.PermissionContext;
+import net.fabricmc.fabric.api.permission.v1.PermissionContextOwner;
 import net.minecraft.commands.CommandBuildContext;
-import net.minecraft.commands.ServerPlayerSuggestionContext;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.MessageArgument;
 import net.minecraft.commands.arguments.StringArgument;
@@ -68,6 +69,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -646,8 +648,7 @@ public class SwitchyCommands {
 		dispatcher.register(
 			Commands.literal("switch")
 				.then(Commands.literal("?")
-					//.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 2)
-					//need to give a PermissionProviderCheck instead, like Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 2, false))
 					.executes(c -> execute(c, (i, p, d, f) -> switchRandomProfile(p, d, f)))
 				)
 				.then(profile(false)
@@ -668,7 +669,7 @@ public class SwitchyCommands {
 					)
 				)
 				.then(Commands.literal("say")
-					//.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 1)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 1, false))
 					.then(profile(true)
 						.then(Commands.argument("message", MessageArgument.message())
 							.executes(c -> execute(c, (i, p, d, f) -> say(c, p, d, f, c.getArgument("profile", String.class).toLowerCase())))
@@ -676,7 +677,7 @@ public class SwitchyCommands {
 					)
 				)
 				.then(Commands.literal("delete")
-					//.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 1)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 1, false))
 					.then(profile(false)
 						.executes(c -> execute(c, (i, p, d, f) -> deleteProfile(p, d, f, c.getArgument("profile", String.class).toLowerCase())))
 					)
@@ -705,7 +706,7 @@ public class SwitchyCommands {
 					)
 				)
 				.then(Commands.literal("export")
-					//.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 1)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 1, false))
 					.executes(c -> execute(c, SwitchyCommands::export))
 				)
 				.then(Commands.literal("components")
