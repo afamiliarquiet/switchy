@@ -11,6 +11,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.serialization.JsonOps;
 import com.mojang.util.UUIDTypeAdapter;
 import dev.sisby.switchy.compat.StyledChatCompat;
@@ -27,10 +28,14 @@ import dev.sisby.switchy.mixin.AccessServerPlayer;
 import dev.sisby.switchy.util.FormatUtils;
 import dev.sisby.switchy.util.TypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PacketSender;
+import net.fabricmc.fabric.api.permission.v1.PermissionContext;
+import net.fabricmc.fabric.api.permission.v1.PermissionContextOwner;
 import net.minecraft.commands.CommandBuildContext;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.MessageArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.ChatType;
@@ -49,6 +54,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import java.io.InputStreamReader;
 import java.net.URL;
 import java.util.ArrayList;
@@ -63,6 +69,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -641,7 +648,7 @@ public class SwitchyCommands {
 		dispatcher.register(
 			Commands.literal("switch")
 				.then(Commands.literal("?")
-					.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 2)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 2, false))
 					.executes(c -> execute(c, (i, p, d, f) -> switchRandomProfile(p, d, f)))
 				)
 				.then(profile(false)
@@ -652,7 +659,7 @@ public class SwitchyCommands {
 		dispatcher.register(
 			Commands.literal("switchy")
 				.then(Commands.literal("new")
-					.then(Commands.argument("name", StringArgumentType.string())
+					.then(Commands.argument("name", StringArgument.string())
 						.executes(c -> execute(c, (i, p, d, f) -> switchProfile(p, d, f, c.getArgument("name", String.class), false)))
 					)
 				)
@@ -662,7 +669,7 @@ public class SwitchyCommands {
 					)
 				)
 				.then(Commands.literal("say")
-					.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 1)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 1, false))
 					.then(profile(true)
 						.then(Commands.argument("message", MessageArgument.message())
 							.executes(c -> execute(c, (i, p, d, f) -> say(c, p, d, f, c.getArgument("profile", String.class).toLowerCase())))
@@ -670,7 +677,7 @@ public class SwitchyCommands {
 					)
 				)
 				.then(Commands.literal("delete")
-					.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 1)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 1, false))
 					.then(profile(false)
 						.executes(c -> execute(c, (i, p, d, f) -> deleteProfile(p, d, f, c.getArgument("profile", String.class).toLowerCase())))
 					)
@@ -679,27 +686,27 @@ public class SwitchyCommands {
 					.then(editBuilder
 						.then(Commands.literal("id")
 							.then(
-								Commands.argument("id", StringArgumentType.word()).executes(c -> execute(c, (i, p, d, f) -> renameProfile(p, d, f, c.getArgument("profile", String.class).toLowerCase(), c.getArgument("id", String.class).toLowerCase()))))
+								Commands.argument("id", StringArgument.word()).executes(c -> execute(c, (i, p, d, f) -> renameProfile(p, d, f, c.getArgument("profile", String.class).toLowerCase(), c.getArgument("id", String.class).toLowerCase()))))
 						)
 					)
 				)
 				.then(Commands.literal("import")
 					.then(Commands.literal("format")
-						.then(Commands.argument("name_format", StringArgumentType.greedyString())
-							.suggests((c, b) -> SharedSuggestionProvider.suggest(NAME_FORMATS, b))
+						.then(Commands.argument("name_format", StringArgument.greedyString())
+							.suggests(IMPORT_NAME_FORMATS_PROVIDER)
 							.executes(c -> execute(c, (i, p, d, f) -> changeNameFormat(p, d, f, c.getArgument("name_format", String.class))))
 						)
 						.executes(c -> execute(c, (i, p, d, f) -> showNameFormat(p, d, f)))
 					)
-					.then(Commands.argument("scope", StringArgumentType.word())
-						.suggests((c, b) -> SharedSuggestionProvider.suggest(List.of(ALL, EXISTING), b))
-						.then(Commands.argument("url", StringArgumentType.greedyString())
+					.then(Commands.argument("scope", StringArgument.word())
+						.suggests(IMPORT_SCOPE_PROVIDER)
+						.then(Commands.argument("url", StringArgument.greedyString())
 							.executes(c -> execute(c, (i, p, d, f) -> importProfiles(p, d, f, c.getArgument("url", String.class), c.getArgument("scope", String.class))))
 						)
 					)
 				)
 				.then(Commands.literal("export")
-					.requires(c -> c.getPlayer() != null && SwitchyPlayerData.ofEarly(c.getPlayer()) != null && SwitchyPlayerData.ofEarly(c.getPlayer()).size() > 1)
+					.requires(PermissionPredicates.custom(c -> c.get(PermissionContext.ENTITY) instanceof ServerPlayer player && SwitchyPlayerData.ofEarly(player) != null && SwitchyPlayerData.ofEarly(player).size() > 1, false))
 					.executes(c -> execute(c, SwitchyCommands::export))
 				)
 				.then(Commands.literal("components")
@@ -719,19 +726,45 @@ public class SwitchyCommands {
 		);
 	}
 
+	private static final SuggestionProvider<CommandSourceStack> IMPORT_NAME_FORMATS_PROVIDER = SuggestionProviders.serverOnly((server, ctx, builder) -> SuggestionContext.suggest(NAME_FORMATS, builder));
+	private static final SuggestionProvider<CommandSourceStack> IMPORT_SCOPE_PROVIDER = SuggestionProviders.serverOnly((server, ctx, builder) -> SuggestionContext.suggest(List.of(ALL, EXISTING), builder));
+
 	private static RequiredArgumentBuilder<CommandSourceStack, String> profile(boolean includeCurrent) {
-		return Commands.argument("profile", StringArgumentType.string()).suggests((c, b) -> SharedSuggestionProvider.suggest(
-			(Iterable<String>) map(c, (i, p, d, f) -> (includeCurrent ? d.keySet() : Sets.difference(d.keySet(), Set.of(d.current()))).stream().map(StringArgumentType::escapeIfRequired).toList(), false), b));
+		return Commands.argument("profile", StringArgument.string()).suggests(
+			SuggestionProviders.serverOnly(
+				(server, c, b) -> SuggestionContext.suggest((Iterable<String>) mapProfile(server, c, includeCurrent, false), b)
+			)
+		);
 	}
+
+	private static final SuggestionProvider<CommandSourceStack> GROUPED_COMPONENT_PROVIDER_NULL = SuggestionProviders.serverOnly(
+		(server, c, b) -> {
+			Boolean enabled = null;
+			return SuggestionContext.suggestResource(
+				(Iterable<Identifier>) playerDataSafe(c, d -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList()), b);
+		}
+	);
+
+	private static final SuggestionProvider<CommandSourceStack> GROUPED_COMPONENT_PROVIDER_ENABLED = SuggestionProviders.serverOnly(
+		(server, c, b) -> {
+			Boolean enabled = Boolean.TRUE;
+			return SuggestionContext.suggestResource(
+				(Iterable<Identifier>) playerDataSafe(c, d -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList()), b);
+		}
+	);
+
+	private static final SuggestionProvider<CommandSourceStack> GROUPED_COMPONENT_PROVIDER_DISABLED = SuggestionProviders.serverOnly(
+		(server, c, b) -> {
+			Boolean enabled = Boolean.FALSE;
+			return SuggestionContext.suggestResource(
+				(Iterable<Identifier>) playerDataSafe(c, d -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList()), b);
+		}
+	);
 
 	private static RequiredArgumentBuilder<CommandSourceStack, Identifier> groupedComponent(Boolean enabled) {
-		return Commands.argument("component", IdentifierArgument.id()).suggests((c, b) -> SharedSuggestionProvider.suggestResource(
-			(Iterable<Identifier>) map(c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null || (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList(), false), b));
-	}
-
-	private static RequiredArgumentBuilder<CommandSourceStack, Identifier> component(Boolean enabled) {
-		return Commands.argument("component", IdentifierArgument.id()).suggests((c, b) -> SharedSuggestionProvider.suggestResource(
-			(Iterable<Identifier>) map(c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null || (!enabled ^ d.componentSet().contains(t))).map(TypeRegistry.Type::id).toList(), false), b));
+		return enabled == null ? Commands.argument("component", IdentifierArgument.id()).suggests(GROUPED_COMPONENT_PROVIDER_NULL):
+			enabled ? Commands.argument("component", IdentifierArgument.id()).suggests(GROUPED_COMPONENT_PROVIDER_ENABLED):
+				Commands.argument("component", IdentifierArgument.id()).suggests(GROUPED_COMPONENT_PROVIDER_DISABLED);
 	}
 
 	public static MutableComponent prefix() {
@@ -781,6 +814,48 @@ public class SwitchyCommands {
 			return null;
 		} catch (Exception e) {
 			if (feedback) context.getSource().sendSuccess(() -> prefix().append(Component.literal("command \"/%s...\" failed! Check log for details.".formatted(context.getInput().substring(0, Math.min(context.getInput().length(), 20)))).withStyle(ChatFormatting.RED)), false);
+			if (feedback) Switchy.LOGGER.error("[Switchy] Error while executing command: {}", context.getInput(), e);
+			return null;
+		}
+	}
+
+	public static <T> T playerDataSafe(CommandContext<? extends SuggestionContext> context, Function<SwitchyPlayerData, T> function) {
+		ServerPlayer player;
+		if(context.getSource().entity() instanceof ServerPlayer serverPlayer) {
+			player = serverPlayer;
+		} else {
+			return null;
+		}
+
+		SwitchyPlayerData data = SwitchyPlayerData.of(player);
+		try {
+			return function.apply(data);
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	public static Iterable<String> mapProfile(MinecraftServer server, CommandContext<? extends SuggestionContext> context, boolean includeCurrent, boolean feedback) {
+		ServerPlayer player;
+		if(context.getSource().entity() instanceof ServerPlayer serverPlayer) {
+			player = serverPlayer;
+		}
+		else
+		{
+			if (feedback) Switchy.LOGGER.error("[Switchy] Commands cannot be invoked by a non-player");
+			return null;
+		}
+
+		SwitchyPlayerData data = SwitchyPlayerData.of(player);
+		try {
+			return includeCurrent ? data.keySet() : (Sets.difference(data.keySet(), Set.of(data.current())));
+		} catch (ProfileMissingException e) {
+				// TODO: make this exist
+				// context.getSource().sendSuccess(() -> prefix().append(Component.literal("profile doesn't exist!").withStyle(ChatFormatting.YELLOW)), false);
+			return null;
+		} catch (Exception e) {
+				// TODO: make this exist
+				//if (feedback) context.getSource().sendSuccess(() -> prefix().append(Component.literal("command \"/%s...\" failed! Check log for details.".formatted(context.getInput().substring(0, Math.min(context.getInput().length(), 20)))).withStyle(ChatFormatting.RED)), false);
 			if (feedback) Switchy.LOGGER.error("[Switchy] Error while executing command: {}", context.getInput(), e);
 			return null;
 		}

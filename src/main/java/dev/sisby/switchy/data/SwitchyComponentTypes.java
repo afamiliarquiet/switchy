@@ -15,6 +15,7 @@ import dev.sisby.switchy.util.DispatchMapCodec;
 import dev.sisby.switchy.util.FormatUtils;
 import dev.sisby.switchy.util.SwitchyCodecs;
 import dev.sisby.switchy.util.TypeRegistry;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.HoverEvent;
@@ -88,7 +89,7 @@ public class SwitchyComponentTypes extends TypeRegistry<SwitchyComponentType<?>>
 	));
 
 	public static final Map<Identifier, SwitchyComponentType.ArgumentEditor<?>> ARGUMENT_EDITORS = new HashMap<>(Map.of(
-		Identifier.fromNamespaceAndPath("minecraft", "text"), new SwitchyComponentType.SimpleArgumentEditor<Component>(e -> Commands.argument("name", StringArgumentType.greedyString()).executes(c -> e.execute(c, Component.nullToEmpty(c.getArgument("name", String.class)))))
+		Identifier.fromNamespaceAndPath("minecraft", "text"), new SwitchyComponentType.SimpleArgumentEditor<Component>(e -> Commands.argument("name", StringArgument.greedyString()).executes(c -> e.execute(c, Component.nullToEmpty(c.getArgument("name", String.class)))))
 	));
 	public static final Map<Identifier, SwitchyComponentType.EmptyChecker<?>> EMPTY_CHECKERS = new HashMap<>(Map.of(
 		Identifier.fromNamespaceAndPath("minecraft", "inventory"), new SwitchyComponentType.SimpleEmptyChecker<NonNullList<ItemStack>>(dl -> dl.stream().allMatch(ItemStack::isEmpty)),
@@ -130,7 +131,9 @@ public class SwitchyComponentTypes extends TypeRegistry<SwitchyComponentType<?>>
 		builder = builder
 			.importable(true)
 			.textProvider((server, s) -> Component.literal(s.replaceAll("<?((?:\\\\>|.)*?)>", "")).withStyle(style -> style.withHoverEvent(new HoverEvent.ShowText(Component.nullToEmpty(s)))))
-			.argumentEditor(e -> Commands.argument("name", StringArgumentType.greedyString()).executes(c -> e.execute(c, c.getArgument("name", String.class))));
+			.argumentEditor(e -> Commands.argument("name", StringArgument.greedyString())
+					.executes(c ->
+							e.execute(c, c.getArgument("name", String.class))));
 		return Switchy.STYLED_NICKNAMES ? StyledNicknamesCompat.nameComponent(builder) : builder;
 	});
 
@@ -145,7 +148,8 @@ public class SwitchyComponentTypes extends TypeRegistry<SwitchyComponentType<?>>
 
 	public static final SwitchyComponentType<List<Tag>> TAG = registerStatic(TAG_ID, Codec.list(Tag.CODEC), builder -> builder
 			.textProvider((server, s) -> FormatUtils.tag(s, "text"))
-			.argumentEditor(e -> Commands.argument("prefix_text_suffix", StringArgumentType.greedyString()).executes(c -> {
+			.argumentEditor(e ->
+					Commands.argument("prefix_text_suffix", StringArgument.greedyString()).executes(c -> {
 				String[] rawInput = c.getArgument("prefix_text_suffix", String.class).trim().split("text");
 				return e.execute(c, List.of(new Tag(rawInput[0], rawInput.length > 1 ? rawInput[1] : "")));
 			}))
