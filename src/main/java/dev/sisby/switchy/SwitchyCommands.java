@@ -741,7 +741,7 @@ public class SwitchyCommands {
 		(server, c, b) -> {
 			Boolean enabled = null;
 			return SuggestionContext.suggestResource(
-				(Iterable<Identifier>) map(server, c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList(), false), b);
+				(Iterable<Identifier>) playerDataSafe(c, d -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList()), b);
 		}
 	);
 
@@ -749,7 +749,7 @@ public class SwitchyCommands {
 		(server, c, b) -> {
 			Boolean enabled = Boolean.TRUE;
 			return SuggestionContext.suggestResource(
-				(Iterable<Identifier>) map(server, c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList(), false), b);
+				(Iterable<Identifier>) playerDataSafe(c, d -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList()), b);
 		}
 	);
 
@@ -757,7 +757,7 @@ public class SwitchyCommands {
 		(server, c, b) -> {
 			Boolean enabled = Boolean.FALSE;
 			return SuggestionContext.suggestResource(
-				(Iterable<Identifier>) map(server, c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList(), false), b);
+				(Iterable<Identifier>) playerDataSafe(c, d -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(t -> Optional.ofNullable(t.group()).orElse(t.id())).distinct().toList()), b);
 		}
 	);
 
@@ -765,36 +765,6 @@ public class SwitchyCommands {
 		return enabled == null ? Commands.argument("component", IdentifierArgument.id()).suggests(GROUPED_COMPONENT_PROVIDER_NULL):
 			enabled ? Commands.argument("component", IdentifierArgument.id()).suggests(GROUPED_COMPONENT_PROVIDER_ENABLED):
 				Commands.argument("component", IdentifierArgument.id()).suggests(GROUPED_COMPONENT_PROVIDER_DISABLED);
-	}
-
-	private static final SuggestionProvider<CommandSourceStack> COMPONENT_PROVIDER_NULL = SuggestionProviders.serverOnly(
-		(server, c, b) -> {
-			Boolean enabled = null;
-			return SuggestionContext.suggestResource(
-				(Iterable<Identifier>) map(server, c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> enabled == null).map(TypeRegistry.Type::id).toList(), false), b);
-		}
-	);
-
-	private static final SuggestionProvider<CommandSourceStack> COMPONENT_PROVIDER_ENABLED = SuggestionProviders.serverOnly(
-		(server, c, b) -> {
-			Boolean enabled = Boolean.TRUE;
-			return SuggestionContext.suggestResource(
-				(Iterable<Identifier>) map(server, c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(TypeRegistry.Type::id).toList(), false), b);
-		}
-	);
-
-	private static final SuggestionProvider<CommandSourceStack> COMPONENT_PROVIDER_DISABLED = SuggestionProviders.serverOnly(
-		(server, c, b) -> {
-			Boolean enabled = Boolean.FALSE;
-			return SuggestionContext.suggestResource(
-				(Iterable<Identifier>) map(server, c, (i, p, d, f) -> SwitchyComponentTypes.instance().values().stream().filter(t -> (!enabled ^ d.componentSet().contains(t))).map(TypeRegistry.Type::id).toList(), false), b);
-		}
-	);
-
-	private static RequiredArgumentBuilder<CommandSourceStack, Identifier> component(Boolean enabled) {
-		return enabled == null ? Commands.argument("component", IdentifierArgument.id()).suggests(COMPONENT_PROVIDER_NULL):
-			enabled ? Commands.argument("component", IdentifierArgument.id()).suggests(COMPONENT_PROVIDER_ENABLED):
-				Commands.argument("component", IdentifierArgument.id()).suggests(COMPONENT_PROVIDER_DISABLED);
 	}
 
 	public static MutableComponent prefix() {
@@ -849,32 +819,18 @@ public class SwitchyCommands {
 		}
 	}
 
-	//im trying to figure out a way to just get this data without needing the CommandContext<CommandSourceStack> :<
-	//this is toughhh
-	public static <T> T map(MinecraftServer server, CommandContext<? extends SuggestionContext> context, SurveyorCommandExecutor<T> executor, boolean feedback) {
+	public static <T> T playerDataSafe(CommandContext<? extends SuggestionContext> context, Function<SwitchyPlayerData, T> function) {
 		ServerPlayer player;
 		if(context.getSource().entity() instanceof ServerPlayer serverPlayer) {
 			player = serverPlayer;
-		}
-		else
-		{
-			if (feedback) Switchy.LOGGER.error("[Switchy] Commands cannot be invoked by a non-player");
+		} else {
 			return null;
 		}
 
 		SwitchyPlayerData data = SwitchyPlayerData.of(player);
 		try {
-				//code requires CommandContext<CommandSourceStack>
-				//return executor.execute(context.getInput(), player, data, t -> context.getSource().sendSuccess(() -> t, false));
-			return null;
-		} catch (ProfileMissingException e) {
-				//code requires CommandContext<CommandSourceStack>
-				//context.getSource().sendSuccess(() -> prefix().append(Component.literal("profile doesn't exist!").withStyle(ChatFormatting.YELLOW)), false);
-			return null;
+			return function.apply(data);
 		} catch (Exception e) {
-				//code requires CommandContext<CommandSourceStack>
-				//if (feedback) context.getSource().sendSuccess(() -> prefix().append(Component.literal("command \"/%s...\" failed! Check log for details.".formatted(context.getInput().substring(0, Math.min(context.getInput().length(), 20)))).withStyle(ChatFormatting.RED)), false);
-			if (feedback) Switchy.LOGGER.error("[Switchy] Error while executing command: {}", context.getInput(), e);
 			return null;
 		}
 	}
